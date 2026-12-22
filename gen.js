@@ -66,18 +66,39 @@
     for (let p = n * 5; p < n * 5 + 5; p++) out.push(cycle(Math.floor(p / DAILY_N))[p % DAILY_N]);
     return out;
   }
+  // 2026-12-24 から（v2）：なかまの色の答えのなかまを、日ごとに「してはいけない」ばかりにならないようにならす。
+  // 前は色のあるなかまの記号の数でそのまま決まり、答えの47%が「してはいけない」で、「してはいけない」を選ぶだけで6割当たった（2026-12-22 に測った）。
+  // 過去の日（V2 より前）は前のまま。
+  const V2 = "2026-12-24";
+  const kindGroups = (skip) => { const g = new Map(); for (const s of SYMS.slice(0, DAILY_N)) if (colored(s) && hasWhy(s) && !skip.includes(s.i)) { if (!g.has(s.k)) g.set(s.k, []); g.get(s.k).push(s.i); } return [...g.values()]; };
+  const kindWeight = () => 1; // なかま1つにつき同じ重さ（記号の数が少ないなかまも同じ回数）
   // 5つのうち、色のあるなかまの最後の1つ（無ければ最後の1つ）をむずかしいに。残りを前から記号よみ2・記号さがし2
   function dailyTags(date) {
-    const ws = dailySyms(date);
+    let ws = dailySyms(date);
     let h = -1; for (let j = ws.length - 1; j >= 0; j--) if (colored(SYMS[ws[j]])) { h = j; break; }
     if (h < 0) h = ws.length - 1;
+    let g2 = ws[h];
+    if (date >= V2 && h >= 0 && colored(SYMS[ws[h]])) {
+      // なかまの種類を先に決め（なかまは同じ重さ）、その種類の記号をなかまの色に出す。今日の5つにその種類が無ければ、色の問題の記号だけ入れかえる
+      const R = rng(seedOf("gk:" + date)), gs = kindGroups([]), tot = gs.reduce((a, g) => a + kindWeight(g), 0);
+      let x = R() * tot, g = gs[gs.length - 1]; for (const c of gs) { x -= kindWeight(c); if (x < 0) { g = c; break; } }
+      const have = g.filter((i) => ws.includes(i));
+      g2 = have.length ? have[Math.floor(R() * have.length)] : g[Math.floor(R() * g.length)];
+      if (have.length) h = ws.indexOf(g2);
+    }
     const rest = ws.filter((_, j) => j !== h), kinds = ["g0", "g0", "b1", "b1", "g0"];
     const tags = rest.map((w, j) => `${kinds[j]}|${w}|${date}`);
-    if (h >= 0) tags.push(`g2|${ws[h]}|${date}`);
+    if (h >= 0) tags.push(`g2|${g2}|${date}`);
     return tags;
   }
-  // 上級：今日の5つと重ねず、色のあるなかまの記号から3つ
+  // 上級：今日の5つと重ねず、色のあるなかまの記号から3つ（v2 からは、ちがうなかまの記号を3つ）
   function hardTags(date) {
+    if (date >= V2) {
+      const today = dailyTags(date).map((t) => +t.split("|")[1]), R = rng(seedOf("hard2:" + date));
+      const gs = kindGroups(today), keyed = gs.map((g) => [Math.pow(R(), 1 / kindWeight(g)), g]).sort((p, q) => q[0] - p[0] || 0);
+      const out = []; for (const [, g] of keyed) { if (out.length >= 3) break; out.push(g[Math.floor(R() * g.length)]); }
+      return out.map((w) => `g2|${w}|h${date}`);
+    }
     const today = dailySyms(date), R = rng(seedOf("hard:" + date));
     const cand = SYMS.slice(0, DAILY_N).filter((s) => colored(s) && !today.includes(s.i)).map((s) => s.i);
     return pickN(R, cand, 3).map((w) => `g2|${w}|h${date}`);

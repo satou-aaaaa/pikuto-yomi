@@ -102,6 +102,18 @@ const optsKey = (P) => P.opts.join("/");
     }
     check("上級は色のあるなかまの記号だけ・今日のなかまの色もなるべく色のある記号（3年分）", badH === 0 && badD === 0, `${badH}/${badD}`);
   }
+  {
+    // 2026-12-22 おもしろさ：なかまの色の答えが「してはいけない」に偏り、それを選ぶだけで6割当たった。2026-12-24 から答えのなかまをならす（過去の日は前のまま）
+    const kinds = [...new Set(SYMS.map((s) => s.k))];
+    const perms = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+    const qs = []; let d = "2027-01-01";
+    for (let i = 0; i < 730; i++) { for (const t of [...G.dailyTags(d), ...G.hardTags(d)].filter((x) => x.startsWith("g2"))) qs.push(G.make(t)); d = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10); }
+    let best = 0;
+    for (const p of perms(kinds)) { const r = Object.fromEntries(p.map((k, i) => [k, i])); let h = 0; for (const P of qs) if (P.opts.slice().sort((a, b) => r[SYMS[a].k] - r[SYMS[b].k])[0] === P.ans) h++; best = Math.max(best, h / qs.length); }
+    const share = {}; for (const P of qs) share[SYMS[P.ans].k] = (share[SYMS[P.ans].k] || 0) + 1;
+    const top = Math.max(...Object.values(share)) / qs.length;
+    check("なかまの色（2026-12-24〜）：なかまの順番を決めて選ぶだけでも5割以下（前は6割台）・どのなかまも答えの3割以下（前は「してはいけない」が47%）", best <= 0.5 && top <= 0.3, `順番で選ぶ ${best.toFixed(2)}・最多 ${top.toFixed(2)}`);
+  }
   // 過去の日の問題が変わらない（data.js・gen.js を変えたら、ここの値が変わる。変えるなら PR に理由を書く）
   const snap = JSON.parse(readFileSync(path.join(root, "qa", "daily-snapshot.json"), "utf8"));
   const now = Object.fromEntries(Object.keys(snap).map((k) => [k, [...G.dailyTags(k), ...G.hardTags(k)].map((t) => `${t}=${optsKey(G.make(t))}`)]));
